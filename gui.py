@@ -356,7 +356,11 @@ class App(tk.Tk):
         def choose_suspect():
             if not suspects:
                 return messagebox.showinfo("Choose suspect", "This case has no suspects yet. The admin needs to add them first.")
+            if getattr(self, "_suspect_dlg", None) is not None and self._suspect_dlg.winfo_exists():
+                self._suspect_dlg.lift()
+                return
             dlg = tk.Toplevel(self)
+            self._suspect_dlg = dlg
             dlg.title("Choose suspect")
             dlg.configure(bg="white", padx=24, pady=18)
             dlg.transient(self)
@@ -386,7 +390,14 @@ class App(tk.Tk):
             btns.pack(anchor="e", pady=(14, 0))
             ttk.Button(btns, text="Submit", style="Accent.TButton", command=confirm).pack(side="left", padx=4)
             ttk.Button(btns, text="Cancel", command=dlg.destroy).pack(side="left", padx=4)
-            dlg.grab_set()
+
+            # dialog ta main page er dan (right) side-e boshbe, jate suspect list dekha jay
+            self.update_idletasks()
+            dlg.update_idletasks()
+            x = self.winfo_rootx() + self.winfo_width() - dlg.winfo_reqwidth() - 40
+            y = self.winfo_rooty() + max(80, (self.winfo_height() - dlg.winfo_reqheight()) // 2)
+            dlg.geometry(f"+{x}+{y}")
+            dlg.lift()
 
         ttk.Button(bottom, text="Choose suspect", style="Accent.TButton", command=choose_suspect).pack(anchor="w")
         fill_page()
@@ -398,8 +409,7 @@ class App(tk.Tk):
         card = self.centered_card()
         ttk.Label(card, text="Admin Panel", font=FONT_TITLE, foreground=ACCENT).pack(pady=(0, 6))
         ttk.Label(card, text=f"Welcome, {self.user['username']}", font=("Segoe UI", 12)).pack(pady=(0, 28))
-        for label, mode in [("Add case", "add"), ("Update case", "update"), ("Delete case", "delete")]:
-            ttk.Button(card, text=label, width=28, command=lambda m=mode: self.show_admin_cases(m)).pack(pady=7)
+        ttk.Button(card, text="Manage Case", width=28, command=lambda: self.show_admin_cases("all")).pack(pady=7)
         ttk.Button(card, text="Log out", width=28, command=self.show_welcome).pack(pady=(22, 0))
 
     def show_admin_cases(self, mode="all"):
@@ -451,13 +461,7 @@ class App(tk.Tk):
             elif row and col == "#7":
                 remove(row)
 
-        def on_double(e):
-            row, col = cell(e)
-            if row and col not in ("#6", "#7"):
-                open_editor(row)
-
         tree.bind("<Button-1>", on_click)
-        tree.bind("<Double-1>", on_double)
         load()
         if mode == "add":
             self.after(150, open_editor)
@@ -518,6 +522,7 @@ class App(tk.Tk):
             nb.add(frame, text=title)
             btns = ttk.Frame(frame)
             btns.pack(side="bottom", fill="x", padx=8, pady=8)
+            columns = list(columns) + [("edit", "", 70), ("delete", "", 80)]
             tree = ttk.Treeview(frame, columns=[c[0] for c in columns], show="headings", selectmode="browse")
             for key, label, width in columns:
                 tree.heading(key, text=label)
@@ -527,7 +532,7 @@ class App(tk.Tk):
             def reload():
                 tree.delete(*tree.get_children())
                 for i, item in enumerate(items):
-                    tree.insert("", "end", iid=str(i), values=(i + 1,) + tuple(row_fn(item)))
+                    tree.insert("", "end", iid=str(i), values=(i + 1,) + tuple(row_fn(item)) + ("✎ Edit", "✖ Delete"))
 
             def add():
                 f = add_fields() if add_fields else fields
@@ -553,8 +558,15 @@ class App(tk.Tk):
                     r()
 
             ttk.Button(btns, text="Add", style="Accent.TButton", command=lambda: act(add, False)).pack(side="left", padx=(0, 8))
-            ttk.Button(btns, text="Edit", command=lambda: act(edit, True)).pack(side="left", padx=(0, 8))
-            ttk.Button(btns, text="Delete", command=lambda: act(remove, True)).pack(side="left")
+
+            def on_click(e):
+                row = tree.identify_row(e.y)
+                col = tree.identify_column(e.x)
+                if row and tree.identify("region", e.x, e.y) == "cell" and col in (f"#{len(columns) - 1}", f"#{len(columns)}"):
+                    tree.selection_set(row)
+                    act(edit if col == f"#{len(columns) - 1}" else remove, True)
+
+            tree.bind("<Button-1>", on_click)
             reloaders.append(reload)
             reload()
 
