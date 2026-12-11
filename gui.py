@@ -5,9 +5,11 @@ from tkinter import ttk, messagebox
 from database import create_tables, db_connection, delete_solution as db_delete_solution
 from user_management import register_user, login_user, _hash_password
 from user_progress import get_user_cases, get_user_dashboard, filter_user_cases
-from case_management import get_all_cases, get_case_details, add_case, update_case, delete_case
-from suspect_statement import add_suspect, update_suspect, delete_suspect, add_statement, update_statement, delete_statement
-from evidence import add_evidence, update_evidence, delete_evidence
+from case_management import (get_all_cases, get_case_details, get_case_by_id, add_case, update_case,
+                             delete_case, search_cases, filter_cases)
+from suspect_statement import (add_suspect, update_suspect, delete_suspect, get_suspects_by_case,
+                               add_statement, update_statement, delete_statement, get_statements_by_case)
+from evidence import add_evidence, update_evidence, delete_evidence, get_evidence_by_case
 from solve_case import submit_case_answer, get_solution, add_solution
 
 try:
@@ -38,6 +40,18 @@ def ensure_default_admin():
             INSERT INTO users (username, email, password_hash, role) VALUES (?, ?, ?, 'admin')
             ON CONFLICT(username) DO UPDATE SET password_hash = excluded.password_hash, role = 'admin'
         """, (ADMIN_USERNAME, ADMIN_EMAIL, _hash_password(ADMIN_PASSWORD)))
+
+
+def load_case_parts(case_id):
+    """User-er case page-er jonno case, suspects, statements, evidence alada alada function diye ane.
+    Ager get_case_details-er moto-i dict return kore; case na thakle ValueError dey."""
+    case = get_case_by_id(case_id)
+    if case is None:
+        raise ValueError("Case does not exist.")
+    return {"case": case,
+            "suspects": get_suspects_by_case(case_id),
+            "statements": get_statements_by_case(case_id),
+            "evidence": get_evidence_by_case(case_id)}
 
 
 val = lambda v: "-" if v in (None, "") else str(v)
@@ -336,7 +350,7 @@ class App(tk.Tk):
     def show_case_detail(self, case_id, mode="all"):
         self.clear()
         try:
-            details = get_case_details(case_id)
+            details = load_case_parts(case_id)
         except ValueError as err:
             messagebox.showerror("Case", str(err))
             return self.show_cases(mode)
@@ -422,6 +436,22 @@ class App(tk.Tk):
                 "delete": "Click 'Delete' on a case to remove it."}.get(mode, "Click 'Edit' or 'Delete' on a row.")
         ttk.Label(self.screen, text=hint).pack(anchor="w", padx=20)
 
+        # Search + Type + Difficulty filter (search_cases / filter_cases)
+        bar = ttk.Frame(self.screen)
+        bar.pack(fill="x", padx=20, pady=(6, 0))
+        q_var, t_var, d_var = tk.StringVar(), tk.StringVar(value="All"), tk.StringVar(value="All")
+        ttk.Label(bar, text="Search:").pack(side="left")
+        search_entry = ttk.Entry(bar, textvariable=q_var, width=24)
+        search_entry.pack(side="left", padx=(4, 14))
+        ttk.Label(bar, text="Type:").pack(side="left")
+        type_cb = ttk.Combobox(bar, textvariable=t_var, state="readonly", width=16, values=["All"])
+        type_cb.pack(side="left", padx=(4, 14))
+        ttk.Label(bar, text="Difficulty:").pack(side="left")
+        ttk.Combobox(bar, textvariable=d_var, state="readonly", width=10,
+                     values=["All", "Easy", "Medium", "Hard"]).pack(side="left", padx=(4, 14))
+        ttk.Button(bar, text="Apply", command=lambda: load()).pack(side="left")
+        ttk.Button(bar, text="Clear", command=lambda: clear_filters()).pack(side="left", padx=(6, 0))
+
         cols = [("no", "No", 50, "center"), ("id", "Case ID", 80, "w"), ("title", "Case Title", 300, "w"),
                 ("type", "Type", 140, "w"), ("diff", "Difficulty", 90, "w"),
                 ("edit", "", 80, "center"), ("delete", "", 90, "center")]
@@ -432,10 +462,28 @@ class App(tk.Tk):
         tree.pack(fill="both", expand=True, padx=20, pady=8)
 
         def load():
+            all_cases = get_all_cases()
+            type_cb["values"] = ["All"] + sorted({c["case_type"] for c in all_cases})
+            if t_var.get() not in type_cb["values"]:      # oi type-er case ar nei (delete/edit-er pore)
+                t_var.set("All")
+            pick = lambda var: None if var.get() == "All" else var.get()
+            try:
+                found = {c["case_id"] for c in search_cases(q_var.get())}
+                found &= {c["case_id"] for c in filter_cases(pick(t_var), pick(d_var))}
+            except ValueError as err:
+                return messagebox.showerror("Cases", str(err))
             tree.delete(*tree.get_children())
-            for i, c in enumerate(get_all_cases(), 1):
+            for i, c in enumerate([c for c in all_cases if c["case_id"] in found], 1):
                 tree.insert("", "end", iid=c["case_id"], values=(
                     i, c["case_id"], c["case_title"], c["case_type"], c["difficulty_level"], "✎ Edit", "✖ Delete"))
+
+        def clear_filters():
+            q_var.set("")
+            t_var.set("All")
+            d_var.set("All")
+            load()
+
+        search_entry.bind("<Return>", lambda e: load())
 
         def open_editor(case_id=None):
             if self.case_editor(case_id):

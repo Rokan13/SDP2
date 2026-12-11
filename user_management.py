@@ -2,9 +2,8 @@ import hashlib
 import hmac
 import secrets
 import sqlite3
-from getpass import getpass
 
-from database import db_connection, create_tables
+from database import db_connection
 
 HASH_NAME = "sha256"
 HASH_ITERATIONS = 260_000
@@ -27,6 +26,7 @@ def _hash_password(password: str) -> str:
 
 
 def _verify_password(password: str, stored_hash: str) -> bool:
+    """Check a plain password against a stored PBKDF2 hash."""
     try:
         algorithm, iterations, salt_hex, digest_hex = stored_hash.split("$")
 
@@ -47,16 +47,6 @@ def _verify_password(password: str, stored_hash: str) -> bool:
 
     except (ValueError, TypeError, AttributeError):
         return False
-
-
-def check_email_exists(email: str) -> bool:
-    """Return True if the email is already registered."""
-    with db_connection() as conn:
-        row = conn.execute(
-            "SELECT 1 FROM users WHERE email = ? COLLATE NOCASE",
-            (email.strip(),)
-        ).fetchone()
-    return row is not None
 
 
 def register_user(username: str, email: str, password: str) -> bool:
@@ -86,24 +76,17 @@ def register_user(username: str, email: str, password: str) -> bool:
 
 
 def login_user(username: str, password: str) -> dict | None:
-
+    """Return user details (without password hash) if login is valid, else None."""
     username = username.strip()
 
     with db_connection() as conn:
-
         user = conn.execute("""
-            SELECT user_id, username, email,
-                   password_hash, role
-
+            SELECT user_id, username, email, password_hash, role
             FROM users
-
             WHERE username = ? COLLATE NOCASE
-
         """, (username,)).fetchone()
 
-    if user is None or not _verify_password(
-        password, user["password_hash"]
-    ):
+    if user is None or not _verify_password(password, user["password_hash"]):
         return None
 
     return {
@@ -112,71 +95,3 @@ def login_user(username: str, password: str) -> dict | None:
         "email": user["email"],
         "role": user["role"]
     }
-
-
-def get_user_by_id(user_id: int) -> dict | None:
-    """Return public user details without the password hash."""
-    with db_connection() as conn:
-        user = conn.execute("""
-            SELECT user_id, username, email, role
-            FROM users
-            WHERE user_id = ?
-        """, (user_id,)).fetchone()
-
-    return dict(user) if user is not None else None
-
-
-def create_initial_admin(username: str, email: str, password: str) -> int:
-    """
-    Create the first admin only. This function refuses to create a second
-    initial admin if an admin account already exists.
-    """
-    username = username.strip()
-    email = email.strip().lower()
-
-    if not username:
-        raise ValueError("Admin username is required.")
-    if not email:
-        raise ValueError("Admin email is required.")
-
-    password_hash = _hash_password(password)
-
-    with db_connection() as conn:
-        existing_admin = conn.execute("""
-            SELECT 1 FROM users WHERE role = 'admin' LIMIT 1
-        """).fetchone()
-
-        if existing_admin:
-            raise ValueError("An admin account already exists.")
-
-        cursor = conn.execute("""
-            INSERT INTO users (username, email, password_hash, role)
-            VALUES (?, ?, ?, 'admin')
-        """, (username, email, password_hash))
-
-        return cursor.lastrowid
-    
-
-def setup_initial_admin() -> None:
-    """Interactive first-admin setup from the terminal."""
-    create_tables()
-
-    print("\n=== CaseClosed: First Admin Setup ===")
-    username = input("Admin username: ").strip()
-    email = input("Admin email: ").strip()
-    password = getpass("Admin password (minimum 8 characters): ")
-    confirm_password = getpass("Confirm password: ")
-
-    if password != confirm_password:
-        print("Error: Passwords do not match.")
-        return
-
-    try:
-        admin_id = create_initial_admin(username, email, password)
-        print(f"First admin account created. User ID: {admin_id}")
-    except (ValueError, sqlite3.IntegrityError) as error:
-        print(f"Could not create admin account: {error}")
-
-
-if __name__ == "__main__":
-    setup_initial_admin()
