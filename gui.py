@@ -12,11 +12,6 @@ from suspect_statement import (add_suspect, update_suspect, delete_suspect, get_
 from evidence import add_evidence, update_evidence, delete_evidence, get_evidence_by_case
 from solve_case import submit_case_answer, get_solution, add_solution
 
-try:
-    from database import load_default_cases
-except ImportError:
-    load_default_cases = None
-
 ADMIN_USERNAME, ADMIN_EMAIL, ADMIN_PASSWORD = "admin", "admin@caseclosed.com", "Admin@123"
 
 BG, DARK, ACCENT = "#f4f1ea", "#2b2d42", "#8d0801"
@@ -423,18 +418,15 @@ class App(tk.Tk):
         card = self.centered_card()
         ttk.Label(card, text="Admin Panel", font=FONT_TITLE, foreground=ACCENT).pack(pady=(0, 6))
         ttk.Label(card, text=f"Welcome, {self.user['username']}", font=("Segoe UI", 12)).pack(pady=(0, 28))
-        ttk.Button(card, text="Manage Case", width=28, command=lambda: self.show_admin_cases("all")).pack(pady=7)
+        ttk.Button(card, text="Manage Case", width=28, command=self.show_admin_cases).pack(pady=7)
         ttk.Button(card, text="Log out", width=28, command=self.show_welcome).pack(pady=(22, 0))
 
-    def show_admin_cases(self, mode="all"):
+    def show_admin_cases(self):
         """Case list: + Add Case, protita row-te Edit / Delete (double-click-e Edit)."""
         self.clear()
         top = self.header("< Admin Home", self.show_admin_home, "Manage Cases")
         ttk.Button(top, text="+ Add Case", style="Accent.TButton", command=lambda: open_editor()).pack(side="right")
-        hint = {"add": "Use the '+ Add Case' button to create a new case.",
-                "update": "Click 'Edit' on a case to update it.",
-                "delete": "Click 'Delete' on a case to remove it."}.get(mode, "Click 'Edit' or 'Delete' on a row.")
-        ttk.Label(self.screen, text=hint).pack(anchor="w", padx=20)
+        ttk.Label(self.screen, text="Click 'Edit' or 'Delete' on a row.").pack(anchor="w", padx=20)
 
         # Search + Type + Difficulty filter (search_cases / filter_cases)
         bar = ttk.Frame(self.screen)
@@ -511,8 +503,6 @@ class App(tk.Tk):
 
         tree.bind("<Button-1>", on_click)
         load()
-        if mode == "add":
-            self.after(150, open_editor)
 
     def case_editor(self, case_id=None):
         """Add ar Update-er ek-i form: Case Info | Suspects | Statements | Evidence | Solution.
@@ -770,6 +760,4 @@ class App(tk.Tk):
 if __name__ == "__main__":
     create_tables()
     ensure_default_admin()
-    if load_default_cases:
-        load_default_cases()
     App().mainloop()

@@ -1,4 +1,3 @@
-
 from database import (
     add_case as db_add_case,
     get_all_cases as db_get_all_cases,

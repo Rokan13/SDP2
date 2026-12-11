@@ -1,9 +1,6 @@
-
 from database import (
     add_solution as db_add_solution,
     get_solution as db_get_solution,
-    update_solution as db_update_solution,
-    delete_solution as db_delete_solution,
     get_case_by_id,
     get_suspects_by_case
 )
@@ -82,44 +79,6 @@ def get_solution(case_id):
         raise ValueError("Case ID is required.")
 
     return db_get_solution(case_id.strip())
-
-
-def update_solution(case_id, culprit_id, explanation):
-    """Update an existing case solution."""
-
-    validate_solution(case_id, culprit_id, explanation)
-
-    case_id = case_id.strip()
-
-    existing_solution = db_get_solution(case_id)
-
-    if existing_solution is None:
-        raise ValueError("Solution does not exist.")
-
-    result = db_update_solution(
-        case_id,
-        culprit_id,
-        explanation.strip()
-    )
-
-    if not result:
-        raise ValueError("Solution could not be updated.")
-
-    return True
-
-
-def delete_solution(case_id):
-    """Delete a case solution."""
-
-    if not isinstance(case_id, str) or not case_id.strip():
-        raise ValueError("Case ID is required.")
-
-    result = db_delete_solution(case_id.strip())
-
-    if not result:
-        raise ValueError("Solution does not exist.")
-
-    return True
 
 
 def check_answer(case_id, selected_suspect_id):

@@ -516,28 +516,6 @@ def get_solution(case_id: str) -> dict | None:
     return _row_to_dict(row)
 
 
-def update_solution(case_id: str, culprit_id: int, explanation: str) -> bool:
-    """Update a solution after validating the culprit belongs to the case."""
-    if not explanation or not explanation.strip():
-        raise ValueError("Solution explanation is required.")
-
-    with db_connection() as conn:
-        culprit = conn.execute("""
-            SELECT 1 FROM suspects
-            WHERE suspect_id = ? AND case_id = ?
-        """, (culprit_id, str(case_id))).fetchone()
-
-        if culprit is None:
-            raise ValueError("Selected culprit does not belong to this case.")
-
-        cursor = conn.execute("""
-            UPDATE case_solutions
-            SET culprit_id = ?, explanation = ?
-            WHERE case_id = ?
-        """, (culprit_id, explanation.strip(), str(case_id)))
-        return cursor.rowcount > 0
-
-
 def delete_solution(case_id: str) -> bool:
     """Delete the solution for one case."""
     with db_connection() as conn:
@@ -565,8 +543,6 @@ def get_complete_case(case_id: str) -> dict | None:
         "statements": get_statements_by_case(case_id),
         "evidence": get_evidence_by_case(case_id)
     }
-
-
 
 
 # ------------------------- USER DASHBOARD -------------------------
@@ -632,31 +608,6 @@ def get_user_progress(user_id: int) -> list[dict]:
                 AND p.user_id = ?
 
             ORDER BY c.case_id
-        """, (user_id,)).fetchall()
-
-    return _rows_to_dicts(rows)
-
-
-def get_solved_cases(user_id: int) -> list[dict]:
-
-    with db_connection() as conn:
-
-        rows = conn.execute("""
-            SELECT
-                c.case_id,
-                c.case_title,
-                p.status,
-                p.updated_at
-
-            FROM user_case_progress AS p
-
-            JOIN cases AS c
-                ON p.case_id = c.case_id
-
-            WHERE p.user_id = ?
-              AND p.status = 'Solved'
-
-            ORDER BY p.updated_at DESC
         """, (user_id,)).fetchall()
 
     return _rows_to_dicts(rows)

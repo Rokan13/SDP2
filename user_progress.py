@@ -1,8 +1,6 @@
-
 from database import (
     update_user_progress as db_update_user_progress,
     get_user_progress as db_get_user_progress,
-    get_solved_cases as db_get_solved_cases,
     get_dashboard_data as db_get_dashboard_data,
     filter_cases as db_filter_cases
 )
@@ -90,29 +88,6 @@ def get_user_cases(user_id):
     validate_user_id(user_id)
 
     return db_get_user_progress(user_id)
-
-
-def get_solved_cases(user_id):
-    """Get all solved cases for one user."""
-
-    validate_user_id(user_id)
-
-    return db_get_solved_cases(user_id)
-
-
-def get_unsolved_cases(user_id):
-    """Get all unsolved cases for one user."""
-
-    validate_user_id(user_id)
-
-    cases = db_get_user_progress(user_id)
-    unsolved_cases = []
-
-    for case in cases:
-        if case["status"] == "Unsolved":
-            unsolved_cases.append(case)
-
-    return unsolved_cases
 
 
 def get_user_dashboard(user_id):
